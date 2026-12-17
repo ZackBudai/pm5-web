@@ -1,0 +1,32 @@
+services:
+  pm5web:
+    build:
+      context: .
+      args:
+        PM3_REF: ${PM3_REF:-master}
+    image: ${PM5_IMAGE:-pm5-web:latest}
+    restart: unless-stopped
+    environment:
+      PM5_WEB_PASSWORD: ${PM5_WEB_PASSWORD:?set PM5_WEB_PASSWORD in .env}
+    expose:
+      - "8765"                # reachable only by caddy, not published on the host
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - pm5web
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      PM5_DOMAIN: ${PM5_DOMAIN:?set PM5_DOMAIN in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

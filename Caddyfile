@@ -1,0 +1,6 @@
+# Caddy gets and renews a Let's Encrypt certificate for this name on its own.
+# The domain's DNS must point at this server and ports 80/443 must be open.
+{$PM5_DOMAIN} {
+	encode gzip
+	reverse_proxy pm5web:8765
+}

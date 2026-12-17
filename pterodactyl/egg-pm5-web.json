@@ -1,0 +1,72 @@
+{
+    "_comment": "Pterodactyl egg for pm5-web. Import it under Admin > Nests > Import Egg.",
+    "meta": {
+        "version": "PTDL_v2",
+        "update_url": null
+    },
+    "exported_at": "2026-12-17T00:00:00+00:00",
+    "name": "pm5-web",
+    "author": "ZackBudai@users.noreply.github.com",
+    "description": "Web companion for the Proxmark 5. Serves a browser UI that talks to the Proxmark over Web Bluetooth on the visiting device and runs the pm3 client on the server. Needs HTTPS in front of it (reverse proxy) or a certificate uploaded to the server files.",
+    "features": null,
+    "docker_images": {
+        "ghcr.io/zackbudai/pm5-web:latest": "ghcr.io/zackbudai/pm5-web:latest"
+    },
+    "file_denylist": [],
+    "startup": "/opt/proxmark3/client/proxmark3 -c \"script run pm5_web --host 0.0.0.0 --port {{SERVER_PORT}} --remote\" < /dev/null",
+    "config": {
+        "files": "{}",
+        "startup": "{\r\n    \"done\": \"pm5_web is running\"\r\n}",
+        "logs": "{}",
+        "stop": "^C"
+    },
+    "scripts": {
+        "installation": {
+            "script": "#!/bin/bash\necho \"pm5-web ships inside the image, nothing to install.\"\nexit 0",
+            "container": "debian:bookworm-slim",
+            "entrypoint": "bash"
+        }
+    },
+    "variables": [
+        {
+            "name": "Password",
+            "description": "Password for the web UI. At least 6 characters.",
+            "env_variable": "PM5_WEB_PASSWORD",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|min:6|max:128",
+            "field_type": "text"
+        },
+        {
+            "name": "Behind HTTPS proxy",
+            "description": "1 when a reverse proxy terminates HTTPS in front of this server (trusts X-Forwarded-For, marks the session cookie Secure). 0 when clients connect directly.",
+            "env_variable": "PM5_WEB_BEHIND_PROXY",
+            "default_value": "1",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|in:0,1",
+            "field_type": "text"
+        },
+        {
+            "name": "TLS certificate",
+            "description": "Optional. Path to a PEM certificate in the server files (for example certs/fullchain.pem) to serve HTTPS directly. Leave empty when a proxy handles HTTPS.",
+            "env_variable": "PM5_WEB_CERT",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|string|max:255",
+            "field_type": "text"
+        },
+        {
+            "name": "TLS key",
+            "description": "Optional. Path to the matching PEM private key in the server files (for example certs/privkey.pem).",
+            "env_variable": "PM5_WEB_KEY",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|string|max:255",
+            "field_type": "text"
+        }
+    ]
+}

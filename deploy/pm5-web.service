@@ -1,0 +1,34 @@
+# systemd unit for running pm5_web without Docker, behind an HTTPS reverse
+# proxy on the same host (see README, "Without Docker").
+#
+#   sudo cp deploy/pm5-web.service /etc/systemd/system/
+#   sudo systemctl edit pm5-web      # set PM5_WEB_PASSWORD, see below
+#   sudo systemctl enable --now pm5-web
+#
+# Put the password in an override rather than in this file:
+#   [Service]
+#   Environment=PM5_WEB_PASSWORD=your-long-password
+
+[Unit]
+Description=pm5_web (Proxmark3 web client)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pm3
+Environment=HOME=/home/pm3
+Environment=PM5_WEB_BEHIND_PROXY=1
+WorkingDirectory=/opt/proxmark3/client
+ExecStart=/opt/proxmark3/client/proxmark3 -c "script run pm5_web --host 127.0.0.1 --port 8765 --remote --behind-proxy"
+StandardInput=null
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/pm3
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
