@@ -18,21 +18,117 @@ to every logged-in browser.
 `pm5_web.py` is a client script (`script run pm5_web`) and uses only the Python
 standard library.
 
-## Requirements
+## Deploy on Pterodactyl
 
-**Server**
-- Linux with Docker and the Compose plugin (`docker compose version`).
-- A domain or subdomain with a DNS A/AAAA record pointing to the server.
-- Ports 80 and 443 reachable from the internet. Caddy uses them to get a
-  Let's Encrypt certificate and to serve the page.
+The panel runs the prebuilt public image `ghcr.io/zackbudai/pm5-web:latest`
+with the egg in this repo. Nothing is compiled on the server.
 
-**Device you use it from**
-- Chrome or Edge on Android, Windows, macOS, Linux or ChromeOS. Web Bluetooth
-  and Web Serial don't exist on iOS, or in Firefox or Safari.
-- For Bluetooth, pair the Proxmark with that device first, in its OS
-  Bluetooth settings.
+Steps 1 to 3 need a **panel admin** (the person who runs the panel). A
+regular panel user can't import eggs or create servers. Step 4 onward you do
+yourself in your server's page.
 
-## Deploy (Docker)
+### 1. Import the egg (admin, once)
+
+1. Download the egg:
+   [`pterodactyl/egg-pm5-web.json`](https://raw.githubusercontent.com/ZackBudai/pm5-web/main/pterodactyl/egg-pm5-web.json)
+   (right-click, **Save link as**).
+2. In the panel go to **Admin > Nests**, open a nest (or create one called
+   `pm5-web`), press **Import Egg**, choose the file, and press **Import**.
+
+### 2. Create the server (admin)
+
+In **Admin > Servers > Create New**:
+
+| Field | Value |
+| --- | --- |
+| Server owner | the user who will use it |
+| Nest / Egg | the nest from step 1 / **pm5-web** |
+| Docker image | `ghcr.io/zackbudai/pm5-web:latest` (the only choice) |
+| Default allocation | one free port. If a reverse proxy runs on the same machine (step 3A), use an allocation on `127.0.0.1` so the plain HTTP port isn't reachable from the internet. |
+| Memory / Disk | 256 MB / 1024 MB |
+| Password (startup variable) | anything for now, the user changes it in step 4 |
+
+Press **Create Server**. The install step finishes in a few seconds, because
+everything is already in the image.
+
+An existing server can be switched instead: open it in **Admin > Servers**,
+go to **Startup**, pick the pm5-web egg and image, tick **Skip egg install
+script** if offered, and press **Save**. The old files stay in the server's
+folder but aren't used.
+
+### 3. Put HTTPS in front of it (admin)
+
+Browsers only allow Bluetooth and USB access on HTTPS pages, so plain
+`http://<node-ip>:<port>` loads but **Connect** won't work. Pick one.
+
+**A. Reverse proxy on the node (recommended).** Point a domain, for example
+`pm5.example.com`, at the node with a DNS A record, then add it to the
+proxy. With Caddy, this is the whole config and the certificate is automatic:
+
+```caddy
+pm5.example.com {
+	reverse_proxy 127.0.0.1:<port>
+}
+```
+
+Use the node's IP instead of `127.0.0.1` if the allocation isn't on
+loopback. For nginx, use the block in
+[Reverse proxy requirements](#reverse-proxy-requirements). Leave the
+server's **Behind HTTPS proxy** variable at `1`.
+
+**B. No proxy, certificate in the server files.** Upload `fullchain.pem` and
+`privkey.pem` for a domain that points at the node in the **Files** tab, for
+example into a `certs/` folder. In **Startup**, set **TLS certificate** to
+`certs/fullchain.pem`, **TLS key** to `certs/privkey.pem`, and **Behind HTTPS
+proxy** to `0`. The page is then at `https://<domain>:<port>/`. You renew the
+certificate yourself.
+
+### 4. Set your password and start (you)
+
+1. Open your server in the panel and go to **Startup**.
+2. Set **Password** to a long random one, at least 6 characters, for example
+   the output of `openssl rand -base64 18`. It saves when you click away.
+3. Go to **Console** and press **Start**. When the console prints
+   `pm5_web is running`, it's ready.
+
+### 5. Connect the Proxmark
+
+On the device the Proxmark is near (Chrome or Edge on Android, Windows,
+macOS, Linux or ChromeOS; not iOS, Firefox or Safari):
+
+1. For Bluetooth, pair the Proxmark in that device's Bluetooth settings first.
+2. Open `https://pm5.example.com/` (or the address from 3B), log in with the
+   password from step 4.
+3. Press **Connect Bluetooth** or **Connect USB**, pick the Proxmark, then
+   type commands such as `hw version` into the page.
+
+### Day to day
+
+- **Stop:** press **Stop** in the panel. It sends Ctrl-C, which shuts down
+  cleanly.
+- **Change the password:** edit it in **Startup**, then **Restart**. A
+  restart logs everyone out.
+- **Update to the newest version:** press **Restart**. The panel pulls
+  `:latest` again when it recreates the container. If the version doesn't
+  change, ask the admin to **Reinstall** the server.
+- **Logs:** everything the server prints shows in **Console**.
+
+### Troubleshooting
+
+| What you see | Fix |
+| --- | --- |
+| Server won't start, console mentions the password | Set **Password** in **Startup** (6+ characters). |
+| Install fails pulling the image | The node can't reach `ghcr.io`, or the image isn't public. |
+| Page loads but **Connect** is missing or does nothing | You're on plain HTTP, or in a browser without Web Bluetooth / Web Serial. Use the HTTPS address in Chrome or Edge. |
+| Login always fails behind a proxy | Check **Behind HTTPS proxy** is `1` and the proxy serves HTTPS. |
+| Login says locked out | 5 wrong passwords lock that IP out for 5 minutes. Wait, or **Restart**. |
+
+## Other ways to deploy
+
+### Docker Compose
+
+Needs Linux with Docker and the Compose plugin, a domain pointing to the
+server, and ports 80 and 443 open (Caddy uses them for Let's Encrypt).
 
 ```sh
 git clone https://github.com/ZackBudai/pm5-web.git
@@ -57,12 +153,12 @@ docker compose restart pm5web    # restart after changing .env
 docker compose down              # stop everything
 ```
 
-### Change the password
+#### Change the password
 
 Edit `PM5_WEB_PASSWORD` in `.env`, then run `docker compose up -d`. A restart
 also logs out every session.
 
-### Update the proxmark3 client
+#### Update the proxmark3 client
 
 The client is built from `PM3_REF` in `.env`: a branch, tag or commit of
 RfidResearchGroup/proxmark3, `master` by default. To pull a newer client:
@@ -76,11 +172,12 @@ docker compose up -d
 `cat /opt/proxmark3/VERSION` inside the container shows which commit it was
 built from. Keep the Proxmark's firmware close to the client version.
 
-### Already running a reverse proxy?
+### Reverse proxy requirements
 
-Leave out the `caddy` service and point your proxy at the `pm5web` container
-on port 8765, or publish it on loopback only: add `ports: ["127.0.0.1:8765:8765"]`
-to the `pm5web` service. The proxy has to:
+For Docker Compose, leave out the `caddy` service and point your proxy at the
+`pm5web` container on port 8765, or publish it on loopback only: add
+`ports: ["127.0.0.1:8765:8765"]` to the `pm5web` service. Whatever runs the
+server, the proxy has to:
 
 - serve HTTPS, because browsers only allow Bluetooth and USB access on secure pages
 - pass the `Host` header through unchanged
@@ -88,7 +185,8 @@ to the `pm5web` service. The proxy has to:
 - not buffer `/api/events`, which is a Server-Sent Events stream
 - set `X-Forwarded-For`, which the login lockout uses to tell clients apart
 
-For nginx, that looks like this:
+For nginx, that looks like this (on Pterodactyl, use the server's allocation
+port instead of 8765):
 
 ```nginx
 location / {
@@ -110,43 +208,7 @@ If the server is on a tailnet, you don't need a public domain. Remove the
 `tailscale serve --bg 8765` on the host. Then open the host's
 `https://<machine>.<tailnet>.ts.net/` from a device on the same tailnet.
 
-## Deploy on Pterodactyl
-
-The repo includes an egg, `pterodactyl/egg-pm5-web.json`, that runs the
-prebuilt image `ghcr.io/zackbudai/pm5-web:latest`. GitHub Actions builds that
-image on every push to `main`.
-
-**One-time setup by the panel admin**
-1. Go to **Admin > Nests**, pick or create a nest, and use **Import Egg** with
-   `egg-pm5-web.json`.
-2. Create a server with the **pm5-web** egg. Give it one port allocation, about
-   256 MB of RAM and 1 GB of disk, and assign it to your panel user.
-
-**On your server in the panel**
-1. Under **Startup**, set **Password** (at least 6 characters).
-2. Press **Start**. The console prints `pm5_web is running` when it's ready.
-3. Use **Stop** in the panel to shut it down. It sends Ctrl-C, which stops the
-   server cleanly.
-
-**HTTPS.** Browsers only allow Bluetooth and USB on HTTPS pages. Pick one:
-- *Reverse proxy (recommended).* Point a domain at the node and proxy it to
-  the server's allocation `<node-ip>:<port>`, as in
-  [Already running a reverse proxy?](#already-running-a-reverse-proxy). Leave
-  **Behind HTTPS proxy** at `1`.
-- *Certificate in the server files.* Upload `fullchain.pem` and `privkey.pem`
-  through the **Files** tab, for example into `certs/`. Set **TLS certificate**
-  to `certs/fullchain.pem`, **TLS key** to `certs/privkey.pem`, and
-  **Behind HTTPS proxy** to `0`. Then open `https://<domain>:<port>/`. The
-  certificate must match the domain you use, and you renew it yourself.
-
-**Updating.** Press **Restart**, or reinstall the server if the node keeps a
-cached image. Wings pulls `:latest` again when the container is recreated.
-
-The image has to be pullable without logging in. If this repo is private, open
-the `pm5-web` package on GitHub, go to **Package settings**, and set its
-visibility to **Public**.
-
-## Without Docker
+### Without Docker
 
 Build the client on the server
 ([Linux installation guide](https://github.com/RfidResearchGroup/proxmark3/blob/master/doc/md/Installation_Instructions/Linux-Installation-Instructions.md)):
@@ -171,7 +233,7 @@ cd /opt/proxmark3/client
 PM5_WEB_PASSWORD=... ./proxmark3 -c "script run pm5_web --remote --behind-proxy" </dev/null
 ```
 
-## Running it locally with the Proxmark attached
+### Running it locally with the Proxmark attached
 
 On a computer that the Proxmark is plugged into, or paired with, you can skip
 remote mode. Start the client connected to the device, then run:
